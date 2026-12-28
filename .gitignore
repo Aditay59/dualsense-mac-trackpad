@@ -1,0 +1,21 @@
+# Swift Package Manager & Xcode build artifacts
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj
+*.xcworkspace
+*.moved-aside
+
+# Packaged app output
+dist/
+release-assets/
+dmg-staging/
+
+# macOS metadata & temporary files
+.DS_Store
+.AppleDouble
+.LSOverride
+*.swp
+*~
+*.tmp
+Assets/*.iconset/

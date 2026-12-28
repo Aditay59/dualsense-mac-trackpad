@@ -1,0 +1,95 @@
+name: Release macOS App
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: macos-15
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Swift / Xcode toolchain
+        run: swift --version
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build and sign DualSenseTrackpad.app
+        run: |
+          chmod +x Scripts/build_app.sh
+          ./Scripts/build_app.sh
+
+      - name: Package DMG and ZIP release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+
+          APP_NAME="DualSenseTrackpad"
+          OUT_DIR="release-assets"
+          DMG_STAGE="dmg-staging"
+          rm -rf "$OUT_DIR" "$DMG_STAGE"
+          mkdir -p "$OUT_DIR" "$DMG_STAGE"
+
+          # Create compressed .zip preserving bundle permissions & symlinks
+          ZIP_NAME="${APP_NAME}-${TAG}-macOS.zip"
+          ditto -c -k --sequesterRsrc --keepParent "dist/${APP_NAME}.app" "${OUT_DIR}/${ZIP_NAME}"
+
+          # Create drag-to-Applications .dmg
+          DMG_NAME="${APP_NAME}-${TAG}-macOS.dmg"
+          cp -R "dist/${APP_NAME}.app" "${DMG_STAGE}/${APP_NAME}.app"
+          ln -s /Applications "${DMG_STAGE}/Applications"
+          hdiutil create \
+            -volname "DualSense Trackpad" \
+            -srcfolder "$DMG_STAGE" \
+            -ov \
+            -format UDZO \
+            "${OUT_DIR}/${DMG_NAME}"
+
+          # Generate SHA-256 checksums
+          cd "$OUT_DIR"
+          shasum -a 256 "$DMG_NAME" "$ZIP_NAME" > SHA256SUMS.txt
+          ls -lh
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "DualSense Trackpad ${{ env.RELEASE_TAG }}"
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          files: |
+            release-assets/*.dmg
+            release-assets/*.zip
+            release-assets/SHA256SUMS.txt
+          body: |
+            ## Installation
+            1. Download **`DualSenseTrackpad-${{ env.RELEASE_TAG }}-macOS.dmg`** (or `.zip`).
+            2. Open the DMG and drag **DualSense Trackpad** into **Applications**.
+            3. First launch: because this build is ad-hoc signed without a paid Apple Developer ID, **right-click → Open** (or allow it once under **System Settings → Privacy & Security**).
+            4. Click the controller icon in the top-right menu bar and grant **Accessibility** (and **Input Monitoring** if touches aren't detected).
+
+            ## Requirements
+            - macOS 13.0 or later (Apple Silicon)
+            - Sony PS5 DualSense or DualSense Edge controller (USB-C or Bluetooth)
