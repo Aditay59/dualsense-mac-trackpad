@@ -32,6 +32,8 @@ public final class MacEventInjector {
     private var pinchShortcutAccumulator: Double = 0
     private var smartZoomToggleState: Bool = false
     private let keyQueue = DispatchQueue(label: "com.dualsensetrackpad.keys", qos: .userInteractive)
+    // Accessed strictly on `keyQueue` (and released synchronously in `deinit`)
+    private var isAppSwitcherCmdHeld: Bool = false
 
     // Dynamically resolved CoreDockSendNotification for instant native Mission Control / Exposé / Show Desktop
     private typealias CoreDockSendNotificationFunc = @convention(c) (CFString, AnyObject?) -> Int32
@@ -55,6 +57,15 @@ public final class MacEventInjector {
 
     deinit {
         stopMomentum()
+        let source = self.eventSource
+        keyQueue.sync {
+            if isAppSwitcherCmdHeld {
+                let cmdUp = CGEvent(keyboardEventSource: source, virtualKey: 55, keyDown: false)
+                cmdUp?.flags = []
+                cmdUp?.post(tap: .cghidEventTap)
+                isAppSwitcherCmdHeld = false
+            }
+        }
         if let handle = hiServicesHandle {
             dlclose(handle)
         }
@@ -200,6 +211,9 @@ public final class MacEventInjector {
 
         case .quitApp:
             postKeyCombo(keyCode: 12, flags: .maskCommand) // Cmd + Q
+
+        case .switchApp:
+            postAppSwitcherSingleTap()
 
         case .toggleKeyboard:
             break
@@ -572,6 +586,63 @@ public final class MacEventInjector {
             spaceDown?.post(tap: .cghidEventTap)
             usleep(25_000)
             spaceUp?.post(tap: .cghidEventTap)
+            cmdUp?.post(tap: .cghidEventTap)
+        }
+    }
+
+    /// Steps forward through macOS `⌘Tab` App Switcher while keeping `⌘` held down
+    /// so repeated presses of Cross (✕) cycle apps until `L2` is released.
+    public func stepAppSwitcher() {
+        let source = self.eventSource
+        keyQueue.async {
+            if !self.isAppSwitcherCmdHeld {
+                let cmdDown = CGEvent(keyboardEventSource: source, virtualKey: 55, keyDown: true)
+                cmdDown?.flags = .maskCommand
+                cmdDown?.post(tap: .cghidEventTap)
+                self.isAppSwitcherCmdHeld = true
+                usleep(10_000)
+            }
+            let tabDown = CGEvent(keyboardEventSource: source, virtualKey: 48, keyDown: true)
+            let tabUp = CGEvent(keyboardEventSource: source, virtualKey: 48, keyDown: false)
+            tabDown?.flags = .maskCommand
+            tabUp?.flags = .maskCommand
+            tabDown?.post(tap: .cghidEventTap)
+            usleep(15_000)
+            tabUp?.post(tap: .cghidEventTap)
+        }
+    }
+
+    /// Releases the held `⌘` key so macOS switches to the highlighted app in `⌘Tab`.
+    public func endAppSwitcher() {
+        let source = self.eventSource
+        keyQueue.async {
+            guard self.isAppSwitcherCmdHeld else { return }
+            let cmdUp = CGEvent(keyboardEventSource: source, virtualKey: 55, keyDown: false)
+            cmdUp?.flags = []
+            cmdUp?.post(tap: .cghidEventTap)
+            self.isAppSwitcherCmdHeld = false
+        }
+    }
+
+    private func postAppSwitcherSingleTap() {
+        let source = self.eventSource
+        keyQueue.async {
+            let cmdDown = CGEvent(keyboardEventSource: source, virtualKey: 55, keyDown: true)
+            let tabDown = CGEvent(keyboardEventSource: source, virtualKey: 48, keyDown: true)
+            let tabUp = CGEvent(keyboardEventSource: source, virtualKey: 48, keyDown: false)
+            let cmdUp = CGEvent(keyboardEventSource: source, virtualKey: 55, keyDown: false)
+
+            cmdDown?.flags = .maskCommand
+            tabDown?.flags = .maskCommand
+            tabUp?.flags = .maskCommand
+            cmdUp?.flags = []
+
+            cmdDown?.post(tap: .cghidEventTap)
+            usleep(10_000)
+            tabDown?.post(tap: .cghidEventTap)
+            usleep(15_000)
+            tabUp?.post(tap: .cghidEventTap)
+            usleep(10_000)
             cmdUp?.post(tap: .cghidEventTap)
         }
     }

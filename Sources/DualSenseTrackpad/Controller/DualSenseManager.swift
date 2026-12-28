@@ -112,6 +112,7 @@ public final class DualSenseManager: ObservableObject {
                     self.activeGesture = .paused
                     self.airMouseActiveNow = false
                     self.eventInjector.stopMomentum()
+                    self.eventInjector.endAppSwitcher()
                     self.setVirtualKeyboardVisible(false)
                 } else if !self.settings.virtualKeyboardEnabled && self.keyboardController.isVisible {
                     self.setVirtualKeyboardVisible(false)
@@ -673,6 +674,7 @@ public final class DualSenseManager: ObservableObject {
 
     public func resetGestureEngine() {
         eventInjector.stopMomentum()
+        eventInjector.endAppSwitcher()
         setVirtualKeyboardVisible(false)
         gestureEngine.reset()
         airMouseEngine.reset()
@@ -763,6 +765,7 @@ public final class DualSenseManager: ObservableObject {
         enabledAXManualForPIDs.removeAll()
         enabledAXEnhancedForPIDs.removeAll()
         eventInjector.stopMomentum()
+        eventInjector.endAppSwitcher()
         setVirtualKeyboardVisible(false)
         gestureEngine.reset()
         airMouseEngine.reset()
@@ -852,6 +855,7 @@ public final class DualSenseManager: ObservableObject {
         // Custom Face, Shoulder & D-Pad Mappings:
         // When the PS5 On-Screen Keyboard is open, capture buttons/D-Pad/L-Stick for typing.
         if settings.isEnabled && settings.virtualKeyboardEnabled && keyboardController.isVisible {
+            eventInjector.endAppSwitcher()
             let triWasPressed = prevButtonStates["triangle"] ?? false
             let sqWasPressed = prevButtonStates["square"] ?? false
             let copyChord = settings.l2CopyPasteChordsEnabled && state.l2Button && state.squareButton
@@ -1013,10 +1017,27 @@ public final class DualSenseManager: ObservableObject {
             prevButtonStates["triangle"] = true
         }
 
+        // Safe App Switcher chord: Hold L2 + tap Cross (✕) = ⌘Tab (cycles apps while L2 stays held).
+        // Automatically skipped if Air Gesture uses Hold L2 so aiming + Cross left-click never conflict.
+        let airUsesL2 = settings.airMouseEnabled && settings.airMouseActivationMode == .holdL2
+        let crossWasPressed = prevButtonStates["cross"] ?? false
+        let consumedCrossForChord = settings.l2AppSwitcherChordEnabled && !airUsesL2 && state.l2Button && state.crossButton
+        if !state.l2Button || !settings.l2AppSwitcherChordEnabled || airUsesL2 {
+            eventInjector.endAppSwitcher()
+        }
+        if consumedCrossForChord && !crossWasPressed {
+            eventInjector.stepAppSwitcher()
+            activeGesture = .switchApp
+            lastClickDebug = "Switch App (L2 + ✕)"
+            prevButtonStates["cross"] = true
+        }
+
         var bindings: [(String, Bool, ControllerButtonAction)] = [
-            ("cross", state.crossButton, settings.crossAction),
             ("r1", state.r1Button, settings.r1Action)
         ]
+        if !consumedCrossForChord {
+            bindings.append(("cross", state.crossButton, settings.crossAction))
+        }
         if !consumedCircleForChord && !consumedCircleForQuit {
             bindings.append(("circle", state.circleButton, settings.circleAction))
         }
@@ -1140,6 +1161,9 @@ public final class DualSenseManager: ObservableObject {
         case .quitApp:
             eventInjector.execute(.quitApp, config: cfg, momentumVelocity: (0, 0))
             activeGesture = .quitApp
+        case .switchApp:
+            eventInjector.execute(.switchApp, config: cfg, momentumVelocity: (0, 0))
+            activeGesture = .switchApp
         case .browserBack:
             eventInjector.execute(.browserBack, config: cfg, momentumVelocity: (0, 0))
             activeGesture = .browserBack

@@ -100,6 +100,7 @@
 | **Hold `L1` + hold `◯` (`0.65 s`)** | Quit App (`⌘Q`) | Long-hold prevents accidental quits |
 | **Hold `L2` + `□`** | Copy (`⌘C`) | Works inside & outside keyboard mode |
 | **Hold `L2` + `△`** | Paste (`⌘V`) | Works inside & outside keyboard mode |
+| **Hold `L2` + `✕`** | Switch App (`⌘Tab`) | Keep `L2` held & tap `✕` to cycle apps; release `L2` to switch |
 
 ### D-Pad Volume, Brightness & Media Controls
 
