@@ -221,14 +221,9 @@ open dist/DualSenseTrackpad.app
 This repository includes two workflows under `.github/workflows/`:
 
 - **CI (`.github/workflows/ci.yml`)** — Runs `swift test` and `./Scripts/build_app.sh` on every push or pull request to `main`.
-- **Release macOS App (`.github/workflows/release.yml`)** — Runs automatically when you push a `v*` tag (or trigger manually via **Actions → Release macOS App → Run workflow**). It runs tests, builds `DualSenseTrackpad.app`, packages a drag-to-Applications **`.dmg`**, a **`.zip`**, and **`SHA256SUMS.txt`**, and publishes them to the **Releases** tab.
+- **Release macOS App (`.github/workflows/release.yml`)** — Runs automatically whenever a **Pull Request is merged into `main`** (or manually via **Actions → Release macOS App → Run workflow**). It automatically bumps the semantic version tag (`feat:` → minor, `BREAKING CHANGE:` / `!:` → major, everything else → patch), runs tests, builds `DualSenseTrackpad.app`, packages a drag-to-Applications **`.dmg`**, a **`.zip`**, and **`SHA256SUMS.txt`**, pushes the new `v*` tag, and publishes the release with an auto-generated changelog in the **Releases** tab.
 
-To publish your first release:
-
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
+> Add `[skip release]` to a commit/PR title to merge without cutting a new release.
 
 ---
 

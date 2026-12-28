@@ -2,17 +2,31 @@ name: Release macOS App
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
   workflow_dispatch:
     inputs:
+      bump:
+        description: "Version bump (ignored if exact tag is provided)"
+        required: false
+        type: choice
+        default: auto
+        options:
+          - auto
+          - patch
+          - minor
+          - major
       tag:
-        description: "Release tag (e.g. v1.0.0)"
-        required: true
-        default: "v1.0.0"
+        description: "Optional exact release tag (e.g. v1.2.0)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
+  pull-requests: read
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
 
 jobs:
   build-and-release:
@@ -22,29 +36,121 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Check release eligibility and compute next tag
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+
+          # Prevent duplicate releases if this exact commit already has a v* tag
+          EXISTING_TAG="$(git tag --points-at HEAD --list 'v*' | head -n 1 || true)"
+          if [[ "$EVENT_NAME" != "workflow_dispatch" && -n "$EXISTING_TAG" ]]; then
+            echo "Commit already tagged as ${EXISTING_TAG}; skipping release."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Respect explicit [skip release] marker in commit message
+          HEAD_MSG="$(git log -1 --format=%B)"
+          if [[ "$EVENT_NAME" != "workflow_dispatch" && "$HEAD_MSG" == *"[skip release]"* ]]; then
+            echo "Commit contains [skip release]; skipping release."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Only auto-release commits merged into main via a Pull Request
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            PR_COUNT="$(gh api "repos/${REPO}/commits/${SHA}/pulls" --jq 'length' 2>/dev/null || echo "0")"
+            HEAD_SUBJECT="$(git log -1 --format=%s)"
+            if [[ "$PR_COUNT" -eq 0 && "$HEAD_SUBJECT" != "Merge pull request #"* ]]; then
+              echo "Direct push to main (no merged PR detected); skipping automatic release."
+              echo "should_release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          # Use explicit tag if supplied via manual dispatch
+          if [[ "$EVENT_NAME" == "workflow_dispatch" && -n "$INPUT_TAG" ]]; then
+            if [[ ! "$INPUT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+              echo "Invalid tag format: ${INPUT_TAG} (expected vX.Y.Z)" >&2
+              exit 1
+            fi
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "release_tag=${INPUT_TAG}" >> "$GITHUB_OUTPUT"
+            echo "Using manual tag: ${INPUT_TAG}"
+            exit 0
+          fi
+
+          # Find latest semver tag (default to v0.0.0 if none exist yet)
+          LATEST_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1 || true)"
+          if [[ -z "$LATEST_TAG" ]]; then
+            LATEST_TAG="v0.0.0"
+            LOG_RANGE="HEAD"
+          else
+            LOG_RANGE="${LATEST_TAG}..HEAD"
+          fi
+
+          BASE="${LATEST_TAG#v}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "${BASE%%-*}"
+          MAJOR="${MAJOR:-0}"
+          MINOR="${MINOR:-0}"
+          PATCH="${PATCH:-0}"
+
+          BUMP="${INPUT_BUMP:-auto}"
+          if [[ "$BUMP" == "auto" ]]; then
+            COMMITS="$(git log "${LOG_RANGE}" --format='%s%n%b')"
+            if printf '%s\n' "$COMMITS" | grep -Eq 'BREAKING CHANGE:|^[a-z]+(\([^)]+\))?!:'; then
+              BUMP="major"
+            elif printf '%s\n' "$COMMITS" | grep -Eq '^feat(\([^)]+\))?:'; then
+              BUMP="minor"
+            else
+              BUMP="patch"
+            fi
+          fi
+
+          case "$BUMP" in
+            major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
+            minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
+            patch) PATCH=$((PATCH + 1)) ;;
+            *) echo "Unknown bump type: ${BUMP}" >&2; exit 1 ;;
+          esac
+
+          NEXT_TAG="v${MAJOR}.${MINOR}.${PATCH}"
+          echo "Latest tag: ${LATEST_TAG} -> bump (${BUMP}) -> Next tag: ${NEXT_TAG}"
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+          echo "release_tag=${NEXT_TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Select Swift / Xcode toolchain
+        if: steps.version.outputs.should_release == 'true'
         run: swift --version
 
       - name: Run unit tests
+        if: steps.version.outputs.should_release == 'true'
         run: swift test
 
       - name: Build and sign DualSenseTrackpad.app
+        if: steps.version.outputs.should_release == 'true'
         run: |
           chmod +x Scripts/build_app.sh
           ./Scripts/build_app.sh
 
       - name: Package DMG and ZIP release assets
+        if: steps.version.outputs.should_release == 'true'
         shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.release_tag }}
         run: |
           set -euo pipefail
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            TAG="${{ inputs.tag }}"
-          else
-            TAG="${GITHUB_REF_NAME}"
-          fi
-          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
-
           APP_NAME="DualSenseTrackpad"
           OUT_DIR="release-assets"
           DMG_STAGE="dmg-staging"
@@ -71,11 +177,28 @@ jobs:
           shasum -a 256 "$DMG_NAME" "$ZIP_NAME" > SHA256SUMS.txt
           ls -lh
 
+      - name: Create and push release tag
+        if: steps.version.outputs.should_release == 'true'
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if git rev-parse "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Tag ${TAG} already exists; skipping tag creation."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "DualSense Trackpad ${TAG}"
+          git push origin "refs/tags/${TAG}"
+
       - name: Publish GitHub Release
+        if: steps.version.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          name: "DualSense Trackpad ${{ env.RELEASE_TAG }}"
+          tag_name: ${{ steps.version.outputs.release_tag }}
+          name: "DualSense Trackpad ${{ steps.version.outputs.release_tag }}"
           generate_release_notes: true
           draft: false
           prerelease: false
@@ -85,7 +208,7 @@ jobs:
             release-assets/SHA256SUMS.txt
           body: |
             ## Installation
-            1. Download **`DualSenseTrackpad-${{ env.RELEASE_TAG }}-macOS.dmg`** (or `.zip`).
+            1. Download **`DualSenseTrackpad-${{ steps.version.outputs.release_tag }}-macOS.dmg`** (or `.zip`).
             2. Open the DMG and drag **DualSense Trackpad** into **Applications**.
             3. First launch: because this build is ad-hoc signed without a paid Apple Developer ID, **right-click → Open** (or allow it once under **System Settings → Privacy & Security**).
             4. Click the controller icon in the top-right menu bar and grant **Accessibility** (and **Input Monitoring** if touches aren't detected).
