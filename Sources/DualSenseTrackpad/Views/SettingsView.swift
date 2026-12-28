@@ -349,6 +349,8 @@ public struct SettingsView: View {
                     .help("Two separate fingers confirm closing a tab or window so accidental bumps can't close anything.")
                 Toggle("Hold L2 + Square (□) / Triangle (△) = Copy (⌘C) / Paste (⌘V)", isOn: $settings.l2CopyPasteChordsEnabled)
                     .help("Uses L2 as a safe chord modifier while the keyboard is closed.")
+                Toggle("Hold L2 + press Cross (✕) = Switch App (⌘Tab)", isOn: $settings.l2AppSwitcherChordEnabled)
+                    .help("Hold L2 and tap ✕ to cycle open apps; release L2 to switch. Disabled automatically when Air Gesture uses Hold L2.")
                 Toggle("Hold L1 + hold Circle (◯) (0.65 s) = Quit App (⌘Q)", isOn: $settings.l1QuitAppChordEnabled)
                     .help("Requires a deliberate 0.65 second hold so apps are never quit accidentally.")
             }

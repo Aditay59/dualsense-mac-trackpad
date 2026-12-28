@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import DualSenseTrackpad
 
@@ -881,5 +882,24 @@ struct ParserAndGestureTests {
         )
 
         #expect(engine.process(state: muted, isEnabled: false) == [.togglePause])
+    }
+
+    @Test("L2 + Cross App Switcher chord setting defaults on, persists, and resets cleanly")
+    func appSwitcherChordSettingAndActions() {
+        let suiteName = "com.local.DualSenseTrackpad.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.l2AppSwitcherChordEnabled == true)
+        #expect(ControllerButtonAction.allCases.contains(.switchApp))
+        #expect(ActiveGestureKind.switchApp.rawValue == "Switch App (⌘Tab)")
+
+        settings.l2AppSwitcherChordEnabled = false
+        let reloaded = AppSettings(defaults: defaults)
+        #expect(reloaded.l2AppSwitcherChordEnabled == false)
+
+        reloaded.resetToDefaults()
+        #expect(reloaded.l2AppSwitcherChordEnabled == true)
     }
 }

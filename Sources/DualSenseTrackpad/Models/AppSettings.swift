@@ -115,6 +115,7 @@ public enum ControllerButtonAction: String, CaseIterable, Identifiable, Codable,
     case copySelection = "Copy (⌘C)"
     case pasteSelection = "Paste (⌘V)"
     case quitApp = "Quit App (⌘Q)"
+    case switchApp = "Switch App (⌘Tab)"
     case toggleKeyboard = "Toggle PS5 Keyboard"
     case browserBack = "Back (⌘[)"
     case browserForward = "Forward (⌘])"
@@ -219,6 +220,7 @@ public final class AppSettings: ObservableObject {
         static let dpadMediaControlsEnabled = "dpadMediaControlsEnabled"
         static let r2CloseTabChordEnabled = "r2CloseTabChordEnabled"
         static let l2CopyPasteChordsEnabled = "l2CopyPasteChordsEnabled"
+        static let l2AppSwitcherChordEnabled = "l2AppSwitcherChordEnabled"
         static let l1QuitAppChordEnabled = "l1QuitAppChordEnabled"
         static let mediaChordModifier = "mediaChordModifier"
         static let mediaUpAction = "mediaUpAction"
@@ -275,6 +277,7 @@ public final class AppSettings: ObservableObject {
     @Published public var dpadMediaControlsEnabled: Bool { didSet { defaults.set(dpadMediaControlsEnabled, forKey: Keys.dpadMediaControlsEnabled) } }
     @Published public var r2CloseTabChordEnabled: Bool { didSet { defaults.set(r2CloseTabChordEnabled, forKey: Keys.r2CloseTabChordEnabled) } }
     @Published public var l2CopyPasteChordsEnabled: Bool { didSet { defaults.set(l2CopyPasteChordsEnabled, forKey: Keys.l2CopyPasteChordsEnabled) } }
+    @Published public var l2AppSwitcherChordEnabled: Bool { didSet { defaults.set(l2AppSwitcherChordEnabled, forKey: Keys.l2AppSwitcherChordEnabled) } }
     @Published public var l1QuitAppChordEnabled: Bool { didSet { defaults.set(l1QuitAppChordEnabled, forKey: Keys.l1QuitAppChordEnabled) } }
     @Published public var mediaChordModifier: MediaChordModifier { didSet { defaults.set(mediaChordModifier.rawValue, forKey: Keys.mediaChordModifier) } }
     @Published public var mediaUpAction: MediaControlAction { didSet { defaults.set(mediaUpAction.rawValue, forKey: Keys.mediaUpAction) } }
@@ -377,6 +380,7 @@ public final class AppSettings: ObservableObject {
         self.dpadMediaControlsEnabled = defaults.object(forKey: Keys.dpadMediaControlsEnabled) as? Bool ?? true
         self.r2CloseTabChordEnabled = defaults.object(forKey: Keys.r2CloseTabChordEnabled) as? Bool ?? true
         self.l2CopyPasteChordsEnabled = defaults.object(forKey: Keys.l2CopyPasteChordsEnabled) as? Bool ?? true
+        self.l2AppSwitcherChordEnabled = defaults.object(forKey: Keys.l2AppSwitcherChordEnabled) as? Bool ?? true
         self.l1QuitAppChordEnabled = defaults.object(forKey: Keys.l1QuitAppChordEnabled) as? Bool ?? true
         self.mediaChordModifier = MediaChordModifier(rawValue: defaults.string(forKey: Keys.mediaChordModifier) ?? "") ?? .r1
         self.mediaUpAction = MediaControlAction(rawValue: defaults.string(forKey: Keys.mediaUpAction) ?? "") ?? .playPause
@@ -467,6 +471,7 @@ public final class AppSettings: ObservableObject {
         dpadMediaControlsEnabled = true
         r2CloseTabChordEnabled = true
         l2CopyPasteChordsEnabled = true
+        l2AppSwitcherChordEnabled = true
         l1QuitAppChordEnabled = true
         mediaChordModifier = .r1
         mediaUpAction = .playPause

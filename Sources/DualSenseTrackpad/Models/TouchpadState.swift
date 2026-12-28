@@ -268,6 +268,7 @@ public enum GestureAction: Equatable, Sendable {
     case copySelection
     case pasteSelection
     case quitApp
+    case switchApp
     case toggleKeyboard
     case volumeUp
     case volumeDown
@@ -317,6 +318,7 @@ public enum ActiveGestureKind: String, Sendable {
     case copy = "Copy (⌘C)"
     case paste = "Paste (⌘V)"
     case quitApp = "Quit App (⌘Q)"
+    case switchApp = "Switch App (⌘Tab)"
     case keyboard = "Keyboard"
     case volume = "Volume"
     case brightness = "Brightness"
