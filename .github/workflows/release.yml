@@ -21,7 +21,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Select Swift / Xcode toolchain
         run: swift --version
@@ -72,7 +72,7 @@ jobs:
           ls -lh
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: "DualSense Trackpad ${{ env.RELEASE_TAG }}"
